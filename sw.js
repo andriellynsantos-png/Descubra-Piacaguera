@@ -1,5 +1,5 @@
 const CACHE = 'piacaguera-v1';
-const ESSENCIAIS = ['./', 'index.html', 'style.css', 'script.js', 'mural.js', 'manifest.json', 'assets/logo.jpeg', 'assets/icons/icon-192.png'];
+const ESSENCIAIS = ['./', 'index.html', 'style.css', 'script.js', 'mural.js', 'manifest.json', 'assets/logo.jpeg', 'assets/fotos/icon-192.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ESSENCIAIS)).then(() => self.skipWaiting()));
