@@ -192,8 +192,9 @@ function renderFiltros(chipsId, dados, chaveEstado, aoMudar) {
 function botoesEdicao(item) {
   const temPrevia = !!fotoRemota(item.id);
   return `<div class="botoes-edicao" style="flex-wrap:wrap;max-width:calc(100% - 16px)">
-    <button type="button" class="btn-editar" data-acao="trocar" data-id="${item.id}">📷 Foto</button>
-    <button type="button" class="btn-editar" data-acao="texto" data-id="${item.id}">✏️ Texto</button>
+    <button type="button" class="btn-editar" data-acao="trocar" data-id="${item.id}">Foto</button>
+    <button type="button" class="btn-editar" data-acao="texto" data-id="${item.id}">Texto</button>
+    <button type="button" class="btn-editar" data-acao="apagar" data-id="${item.id}">Apagar</button>
     ${temPrevia ? `<button type="button" class="btn-editar" data-acao="restaurar" data-id="${item.id}">↺ Foto original</button>` : ''}
   </div>`;
 }
@@ -249,7 +250,7 @@ function renderTodasAsGrids() {
   renderGrid('grid-hospedagens', hospedagens, 'hospedagens', 'cor-hospedagem');
 }
 
-function atualizarAvisoAdmin() {}
+function atualizarAvisoAdmin() { atualizarBarrasAdmin(); }
 
 function definirModoAdmin(ativo) {
   MODO_EDICAO = !!ativo;
@@ -540,11 +541,37 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 const CAMPOS_TEXTO = ['nome', 'categoria', 'local', 'descricao', 'contato', 'verificado', 'fonte'];
+const SECOES = {
+  artesanato: { nome: 'Artesanato', lista: artesanato, grid: 'grid-artesanato' },
+  gastronomia: { nome: 'Gastronomia', lista: gastronomia, grid: 'grid-gastronomia' },
+  pontos: { nome: 'Pontos turísticos', lista: pontosTuristicos, grid: 'grid-pontos' },
+  hospedagens: { nome: 'Hospedagens', lista: hospedagens, grid: 'grid-hospedagens' },
+};
+const itensBase = {};
+Object.keys(SECOES).forEach((s) => { itensBase[s] = [...SECOES[s].lista]; });
 const textosRemotos = {};
 const textosOriginais = {};
+const itensExtras = {};
+const idsOcultos = new Set();
+
+function extrasDaSecao(s) {
+  return Object.keys(itensExtras)
+    .filter((id) => itensExtras[id].secao === s)
+    .sort((a, b) => (itensExtras[a].ordem || 0) - (itensExtras[b].ordem || 0))
+    .map((id) => {
+      const d = itensExtras[id];
+      return {
+        id, imagem: '', extra: true, secao: s,
+        nome: String(d.nome || ''), categoria: String(d.categoria || 'Geral'), local: String(d.local || ''),
+        descricao: String(d.descricao || ''), contato: String(d.contato || ''),
+        verificado: !!d.verificado, fonte: String(d.fonte || ''),
+      };
+    });
+}
 
 function todosOsItens() {
-  return [...artesanato, ...gastronomia, ...pontosTuristicos, ...hospedagens];
+  const extras = Object.keys(SECOES).flatMap((s) => extrasDaSecao(s));
+  return [...Object.values(itensBase).flat(), ...extras];
 }
 
 todosOsItens().forEach((item) => {
@@ -552,15 +579,15 @@ todosOsItens().forEach((item) => {
   CAMPOS_TEXTO.forEach((c) => { textosOriginais[item.id][c] = item[c]; });
 });
 
+function secaoDoItem(id) {
+  return Object.keys(SECOES).find((s) => itensBase[s].some((i) => i.id === id) || (itensExtras[id] && itensExtras[id].secao === s));
+}
+
 function renderTodosOsFiltros() {
-  [
-    ['filtros-artesanato', artesanato, 'artesanato'],
-    ['filtros-gastronomia', gastronomia, 'gastronomia'],
-    ['filtros-pontos', pontosTuristicos, 'pontos'],
-    ['filtros-hospedagens', hospedagens, 'hospedagens'],
-  ].forEach(([chipsId, dados, chave]) => {
-    if (!categoriasUnicas(dados).includes(estado[chave].categoria)) estado[chave].categoria = 'todas';
-    renderFiltros(chipsId, dados, chave, () => renderTodasAsGrids());
+  Object.keys(SECOES).forEach((s) => {
+    const dados = SECOES[s].lista;
+    if (!categoriasUnicas(dados).includes(estado[s].categoria)) estado[s].categoria = 'todas';
+    renderFiltros('filtros-' + s, dados, s, () => renderTodasAsGrids());
   });
 }
 
@@ -572,19 +599,55 @@ function reabrirModalSeAberto() {
   ultimoFoco = foco;
 }
 
+function atualizarBarrasAdmin() {
+  Object.keys(SECOES).forEach((s) => {
+    const grid = document.getElementById(SECOES[s].grid);
+    let barra = document.getElementById('adm-barra-' + s);
+    if (!MODO_EDICAO || !grid) { if (barra) barra.remove(); return; }
+    if (!barra) {
+      barra = document.createElement('div');
+      barra.id = 'adm-barra-' + s;
+      barra.style.cssText = 'display:flex;flex-wrap:wrap;gap:10px;margin:0 0 18px';
+      grid.parentNode.insertBefore(barra, grid);
+    }
+    const ocultos = itensBase[s].filter((i) => idsOcultos.has(i.id)).length;
+    barra.innerHTML = `<button type="button" class="botao botao-primario" data-adm="novo" data-secao="${s}">➕ Adicionar card</button>`
+      + (ocultos ? `<button type="button" class="botao botao-secundario" data-adm="ocultos" data-secao="${s}">👁 Ocultos (${ocultos})</button>` : '');
+  });
+}
+
+function reconstruirListas() {
+  Object.keys(SECOES).forEach((s) => {
+    const lista = SECOES[s].lista;
+    const visiveis = [...itensBase[s], ...extrasDaSecao(s)].filter((i) => !idsOcultos.has(i.id));
+    lista.length = 0;
+    lista.push(...visiveis);
+  });
+  renderTodosOsFiltros();
+  renderTodasAsGrids();
+  atualizarBarrasAdmin();
+  reabrirModalSeAberto();
+}
+
 function aplicarTextosRemotos(mapa) {
   Object.keys(textosRemotos).forEach((k) => delete textosRemotos[k]);
   Object.assign(textosRemotos, mapa || {});
-  todosOsItens().forEach((item) => {
+  Object.values(itensBase).flat().forEach((item) => {
     const base = textosOriginais[item.id];
     const extra = textosRemotos[item.id];
     CAMPOS_TEXTO.forEach((c) => {
       item[c] = extra && extra[c] !== undefined ? extra[c] : base[c];
     });
   });
-  renderTodosOsFiltros();
-  renderTodasAsGrids();
-  reabrirModalSeAberto();
+  reconstruirListas();
+}
+
+function aplicarCatalogoRemoto(textos, extras, ocultos) {
+  Object.keys(itensExtras).forEach((k) => delete itensExtras[k]);
+  Object.assign(itensExtras, extras || {});
+  idsOcultos.clear();
+  (ocultos || []).forEach((id) => idsOcultos.add(id));
+  aplicarTextosRemotos(textos);
 }
 
 function normalizarContato(texto) {
@@ -598,17 +661,23 @@ function normalizarContato(texto) {
   return null;
 }
 
-function abrirEdicaoTexto(id) {
-  const item = todosOsItens().find((i) => i.id === id);
+function abrirEdicaoTexto(id, secaoNova) {
+  const novo = !id;
+  const item = novo
+    ? { nome: '', categoria: '', local: '', descricao: '', contato: '', verificado: true, fonte: '' }
+    : todosOsItens().find((i) => i.id === id);
   const dlg = document.getElementById('dlg-mural');
   if (!item || !dlg) return;
+  const secao = novo ? secaoNova : secaoDoItem(id);
   const $ = (x) => document.getElementById(x);
   const campo = 'font:inherit;padding:10px 12px;border:1px solid #c9bfa8;border-radius:10px;background:#fff;width:100%;box-sizing:border-box';
+  const categorias = secao ? categoriasUnicas(SECOES[secao].lista).filter((c) => c !== 'todas') : [];
 
   dlg.innerHTML = `<form id="f-texto" class="dlg-corpo">
-    <h3>Editar texto do card</h3>
+    <h3>${novo ? 'Novo card em ' + escapeHtml(SECOES[secao].nome) : 'Editar texto do card'}</h3>
     <label>Nome<input type="text" id="tx-nome" maxlength="120" required style="${campo}" value="${escapeHtml(item.nome)}"></label>
-    <label>Categoria (aparece acima do nome e nos filtros)<input type="text" id="tx-categoria" maxlength="40" required style="${campo}" value="${escapeHtml(item.categoria)}"></label>
+    <label>Categoria (aparece acima do nome e nos filtros)<input type="text" id="tx-categoria" list="tx-cats" maxlength="40" required style="${campo}" value="${escapeHtml(item.categoria)}"></label>
+    <datalist id="tx-cats">${categorias.map((c) => `<option value="${escapeHtml(c)}"></option>`).join('')}</datalist>
     <label>Local<input type="text" id="tx-local" maxlength="120" style="${campo}" value="${escapeHtml(item.local)}"></label>
     <label>Descrição<textarea id="tx-descricao" maxlength="1200" rows="6" required style="${campo};resize:vertical">${escapeHtml(item.descricao)}</textarea></label>
     <label>Contato (telefone com DDD, link https:// ou e-mail)<input type="text" id="tx-contato" maxlength="200" style="${campo}" value="${escapeHtml(String(item.contato || '').replace(/^tel:/i, ''))}"></label>
@@ -616,8 +685,8 @@ function abrirEdicaoTexto(id) {
     <label class="check"><input type="checkbox" id="tx-verificado" ${item.verificado ? 'checked' : ''}> Informação confirmada (desmarcado, o card mostra o selo "em confirmação")</label>
     <p class="dlg-erro" id="tx-erro" role="alert"></p>
     <div class="dlg-acoes">
-      <button type="submit" class="botao botao-primario" id="tx-salvar">Salvar</button>
-      ${textosRemotos[id] ? '<button type="button" class="botao botao-secundario" id="tx-original">Voltar ao texto original</button>' : ''}
+      <button type="submit" class="botao botao-primario" id="tx-salvar">${novo ? 'Adicionar' : 'Salvar'}</button>
+      ${!novo && !item.extra && textosRemotos[id] ? '<button type="button" class="botao botao-secundario" id="tx-original">Voltar ao texto original</button>' : ''}
       <button type="button" class="link-botao" id="tx-cancelar">Cancelar</button>
     </div></form>`;
   dlg.showModal();
@@ -655,8 +724,20 @@ function abrirEdicaoTexto(id) {
     if (!dados.nome || !dados.categoria || !dados.descricao) { erro('Preencha nome, categoria e descrição.'); return; }
     $('tx-salvar').disabled = true;
     try {
-      await salvarTextoItem(id, dados);
-      aplicarTextosRemotos({ ...textosRemotos, [id]: dados });
+      if (novo) {
+        const novoId = 'novo-' + Date.now().toString(36);
+        const registro = { ...dados, secao, ordem: Date.now() };
+        await criarItemExtra(novoId, registro);
+        itensExtras[novoId] = registro;
+        reconstruirListas();
+      } else if (item.extra) {
+        await atualizarItemExtra(id, dados);
+        itensExtras[id] = { ...itensExtras[id], ...dados };
+        reconstruirListas();
+      } else {
+        await salvarTextoItem(id, dados);
+        aplicarTextosRemotos({ ...textosRemotos, [id]: dados });
+      }
       dlg.close();
     } catch (err) {
       erro(err && err.code === 'permission-denied'
@@ -667,7 +748,68 @@ function abrirEdicaoTexto(id) {
   };
 }
 
+async function apagarItem(id) {
+  const item = todosOsItens().find((i) => i.id === id);
+  if (!item) return;
+  const extra = !!itensExtras[id];
+  const aviso = extra
+    ? `Apagar "${item.nome}" de vez? Não dá para desfazer.`
+    : `Remover "${item.nome}" do site? Ele some para os visitantes, mas você pode trazê-lo de volta em "Ocultos".`;
+  if (!confirm(aviso)) return;
+  try {
+    if (extra) {
+      await apagarItemExtra(id);
+      delete itensExtras[id];
+      delete imagensRemotas[id];
+    } else {
+      await ocultarItem(id);
+      idsOcultos.add(id);
+    }
+    if (modalAtual && modalAtual.id === id) fecharModal();
+    reconstruirListas();
+  } catch (err) {
+    alert('Não foi possível apagar agora. Confirme que as regras novas foram publicadas.');
+  }
+}
+
+function abrirOcultos(secao) {
+  const dlg = document.getElementById('dlg-mural');
+  const lista = itensBase[secao].filter((i) => idsOcultos.has(i.id));
+  dlg.innerHTML = `<div class="dlg-corpo">
+    <h3>Cards ocultos em ${escapeHtml(SECOES[secao].nome)}</h3>
+    ${lista.length
+      ? lista.map((i) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+          <span>${escapeHtml(i.nome)}</span>
+          <button type="button" class="botao botao-secundario" data-mostrar="${i.id}">Mostrar de novo</button>
+        </div>`).join('')
+      : '<p>Nenhum card oculto.</p>'}
+    <div class="dlg-acoes"><button type="button" class="link-botao" id="oc-fechar">Fechar</button></div>
+  </div>`;
+  if (!dlg.open) dlg.showModal();
+  document.getElementById('oc-fechar').onclick = () => dlg.close();
+  dlg.querySelectorAll('[data-mostrar]').forEach((b) => {
+    b.onclick = async () => {
+      try {
+        await mostrarItem(b.dataset.mostrar);
+        idsOcultos.delete(b.dataset.mostrar);
+        reconstruirListas();
+        if (itensBase[secao].some((i) => idsOcultos.has(i.id))) abrirOcultos(secao);
+        else dlg.close();
+      } catch (err) { alert('Não foi possível mostrar o card agora.'); }
+    };
+  });
+}
+
 document.addEventListener('click', (e) => {
-  const botao = e.target.closest('.btn-editar[data-acao="texto"]');
-  if (botao && MODO_EDICAO) abrirEdicaoTexto(botao.dataset.id);
+  if (!MODO_EDICAO) return;
+  const barra = e.target.closest('[data-adm]');
+  if (barra) {
+    if (barra.dataset.adm === 'novo') abrirEdicaoTexto(null, barra.dataset.secao);
+    else abrirOcultos(barra.dataset.secao);
+    return;
+  }
+  const botao = e.target.closest('.btn-editar[data-acao="texto"], .btn-editar[data-acao="apagar"]');
+  if (!botao) return;
+  if (botao.dataset.acao === 'texto') abrirEdicaoTexto(botao.dataset.id);
+  else apagarItem(botao.dataset.id);
 }, true);
