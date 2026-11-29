@@ -269,10 +269,26 @@ const TERMOS = `
       atualizadoEm: firebase.firestore.FieldValue.serverTimestamp(),
     });
   window.removerImagemItem = (id) => db.collection('imagensItens').doc(id).delete();
+    async function carregarTextosItens() {
+    if (!db) return;
+    try {
+      const snap = await db.collection('textosItens').get();
+      const mapa = {};
+      snap.docs.forEach((d) => { mapa[d.id] = d.data(); });
+      aplicarTextosRemotos(mapa);
+    } catch (err) { }
+  }
+  window.salvarTextoItem = (id, dados) =>
+    db.collection('textosItens').doc(id).set({
+      ...dados,
+      atualizadoEm: firebase.firestore.FieldValue.serverTimestamp(),
+    });
+  window.removerTextoItem = (id) => db.collection('textosItens').doc(id).delete();
 
   renderBarra();
   carregar(true);
   carregarImagensItens();
+  carregarTextosItens();
   if (auth) {
     auth.onAuthStateChanged((user) => {
       definirUsuario(user).then(() => {
