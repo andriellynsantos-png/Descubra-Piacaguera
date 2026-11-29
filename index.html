@@ -10,6 +10,10 @@
 <meta property="og:type" content="website">
 <meta name="theme-color" content="#1f4a3a">
 <link rel="icon" type="image/jpeg" href="assets/logo.jpeg">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Piaçaguera">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,600;0,700;1,500&family=Nunito+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
@@ -276,7 +280,7 @@
     <div class="rodape-creditos">
       <span>© <span id="ano-atual"></span> Conecta Caiçara — Descubra Piaçaguera</span>
       <span>Feito com carinho pela e para a comunidade caiçara</span>
-      <span>Desenvolvido por <a href="#" target="_blank" rel="noopener">Andriellyn</a></span>
+      <span>Desenvolvido por <a href="#" target="_blank" rel="noopener">Andriellyn Olievira</a></span>
     </div>
   </div>
 </footer>
@@ -305,5 +309,10 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="script.js"></script>
 <script src="mural.js"></script>
+  <script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+}
+</script>
 </body>
 </html>
