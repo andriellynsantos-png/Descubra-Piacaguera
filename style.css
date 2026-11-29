@@ -815,3 +815,6 @@ body.paginas.pagina-interna #lobby { display: none; }
 .termos summary { cursor: pointer; font-weight: 700; }
 .termos-texto { max-height: 190px; overflow-y: auto; font-size: 0.82rem; line-height: 1.5; padding: 10px 12px; margin-top: 8px; background: #fff; border: 1px solid #e2d8c2; border-radius: 10px; }
 .termos-texto p { margin-bottom: 8px; }
+
+.logo-dev { display: inline-flex; align-items: center; vertical-align: middle; margin-left: 8px; }
+.logo-dev img { height: 64px; width: auto; display: block; }
