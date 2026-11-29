@@ -269,21 +269,35 @@ const TERMOS = `
       atualizadoEm: firebase.firestore.FieldValue.serverTimestamp(),
     });
   window.removerImagemItem = (id) => db.collection('imagensItens').doc(id).delete();
-    async function carregarTextosItens() {
-    if (!db) return;
-    try {
-      const snap = await db.collection('textosItens').get();
-      const mapa = {};
-      snap.docs.forEach((d) => { mapa[d.id] = d.data(); });
-      aplicarTextosRemotos(mapa);
-    } catch (err) { }
+      async function lerColecao(nome) {
+    try { return (await db.collection(nome).get()).docs; } catch (err) { return []; }
   }
+  async function carregarTextosItens() {
+    if (!db) return;
+    const [textos, extras, ocultos] = await Promise.all([
+      lerColecao('textosItens'), lerColecao('itensExtras'), lerColecao('itensOcultos'),
+    ]);
+    const mapaTextos = {};
+    textos.forEach((d) => { mapaTextos[d.id] = d.data(); });
+    const mapaExtras = {};
+    extras.forEach((d) => { mapaExtras[d.id] = d.data(); });
+    aplicarCatalogoRemoto(mapaTextos, mapaExtras, ocultos.map((d) => d.id));
+  }
+  const agoraServidor = () => firebase.firestore.FieldValue.serverTimestamp();
   window.salvarTextoItem = (id, dados) =>
-    db.collection('textosItens').doc(id).set({
-      ...dados,
-      atualizadoEm: firebase.firestore.FieldValue.serverTimestamp(),
-    });
+    db.collection('textosItens').doc(id).set({ ...dados, atualizadoEm: agoraServidor() });
   window.removerTextoItem = (id) => db.collection('textosItens').doc(id).delete();
+  window.criarItemExtra = (id, dados) =>
+    db.collection('itensExtras').doc(id).set({ ...dados, atualizadoEm: agoraServidor() });
+  window.atualizarItemExtra = (id, dados) =>
+    db.collection('itensExtras').doc(id).set({ ...dados, atualizadoEm: agoraServidor() }, { merge: true });
+  window.apagarItemExtra = async (id) => {
+    await db.collection('itensExtras').doc(id).delete();
+    try { await db.collection('imagensItens').doc(id).delete(); } catch (err) { }
+  };
+  window.ocultarItem = (id) =>
+    db.collection('itensOcultos').doc(id).set({ oculto: true, atualizadoEm: agoraServidor() });
+  window.mostrarItem = (id) => db.collection('itensOcultos').doc(id).delete();
 
   renderBarra();
   carregar(true);
