@@ -191,9 +191,10 @@ function renderFiltros(chipsId, dados, chaveEstado, aoMudar) {
 
 function botoesEdicao(item) {
   const temPrevia = !!fotoRemota(item.id);
-  return `<div class="botoes-edicao">
-    <button type="button" class="btn-editar" data-acao="trocar" data-id="${item.id}">📷 Trocar foto</button>
-    ${temPrevia ? `<button type="button" class="btn-editar" data-acao="restaurar" data-id="${item.id}">↺ Original</button>` : ''}
+  return `<div class="botoes-edicao" style="flex-wrap:wrap;max-width:calc(100% - 16px)">
+    <button type="button" class="btn-editar" data-acao="trocar" data-id="${item.id}">📷 Foto</button>
+    <button type="button" class="btn-editar" data-acao="texto" data-id="${item.id}">✏️ Texto</button>
+    ${temPrevia ? `<button type="button" class="btn-editar" data-acao="restaurar" data-id="${item.id}">↺ Foto original</button>` : ''}
   </div>`;
 }
 
@@ -248,15 +249,7 @@ function renderTodasAsGrids() {
   renderGrid('grid-hospedagens', hospedagens, 'hospedagens', 'cor-hospedagem');
 }
 
-function atualizarAvisoAdmin() {
-  let aviso = document.getElementById('aviso-admin');
-  if (!MODO_EDICAO) { if (aviso) aviso.remove(); return; }
-  if (aviso) return;
-  aviso = document.createElement('div');
-  aviso.id = 'aviso-admin';
-  aviso.className = 'aviso-edicao';
-  document.body.prepend(aviso);
-}
+function atualizarAvisoAdmin() {}
 
 function definirModoAdmin(ativo) {
   MODO_EDICAO = !!ativo;
@@ -545,3 +538,136 @@ document.addEventListener('DOMContentLoaded', () => {
   configurarBotaoTopo();
   configurarRevelacao();
 });
+
+const CAMPOS_TEXTO = ['nome', 'categoria', 'local', 'descricao', 'contato', 'verificado', 'fonte'];
+const textosRemotos = {};
+const textosOriginais = {};
+
+function todosOsItens() {
+  return [...artesanato, ...gastronomia, ...pontosTuristicos, ...hospedagens];
+}
+
+todosOsItens().forEach((item) => {
+  textosOriginais[item.id] = {};
+  CAMPOS_TEXTO.forEach((c) => { textosOriginais[item.id][c] = item[c]; });
+});
+
+function renderTodosOsFiltros() {
+  [
+    ['filtros-artesanato', artesanato, 'artesanato'],
+    ['filtros-gastronomia', gastronomia, 'gastronomia'],
+    ['filtros-pontos', pontosTuristicos, 'pontos'],
+    ['filtros-hospedagens', hospedagens, 'hospedagens'],
+  ].forEach(([chipsId, dados, chave]) => {
+    if (!categoriasUnicas(dados).includes(estado[chave].categoria)) estado[chave].categoria = 'todas';
+    renderFiltros(chipsId, dados, chave, () => renderTodasAsGrids());
+  });
+}
+
+function reabrirModalSeAberto() {
+  const modal = document.getElementById('modal-detalhe');
+  if (!modalAtual || !modal.classList.contains('aberto')) return;
+  const foco = ultimoFoco;
+  abrirModal(modalAtual.secao, modalAtual.id);
+  ultimoFoco = foco;
+}
+
+function aplicarTextosRemotos(mapa) {
+  Object.keys(textosRemotos).forEach((k) => delete textosRemotos[k]);
+  Object.assign(textosRemotos, mapa || {});
+  todosOsItens().forEach((item) => {
+    const base = textosOriginais[item.id];
+    const extra = textosRemotos[item.id];
+    CAMPOS_TEXTO.forEach((c) => {
+      item[c] = extra && extra[c] !== undefined ? extra[c] : base[c];
+    });
+  });
+  renderTodosOsFiltros();
+  renderTodasAsGrids();
+  reabrirModalSeAberto();
+}
+
+function normalizarContato(texto) {
+  const t = String(texto || '').trim();
+  if (!t) return '';
+  if (/^(https?:|tel:|mailto:)/i.test(t)) return t;
+  const numeros = t.replace(/\D/g, '');
+  if (/^[\d\s()+-]+$/.test(t) && numeros.length >= 10) {
+    return 'tel:+' + (numeros.startsWith('55') && numeros.length >= 12 ? numeros : '55' + numeros);
+  }
+  return null;
+}
+
+function abrirEdicaoTexto(id) {
+  const item = todosOsItens().find((i) => i.id === id);
+  const dlg = document.getElementById('dlg-mural');
+  if (!item || !dlg) return;
+  const $ = (x) => document.getElementById(x);
+  const campo = 'font:inherit;padding:10px 12px;border:1px solid #c9bfa8;border-radius:10px;background:#fff;width:100%;box-sizing:border-box';
+
+  dlg.innerHTML = `<form id="f-texto" class="dlg-corpo">
+    <h3>Editar texto do card</h3>
+    <label>Nome<input type="text" id="tx-nome" maxlength="120" required style="${campo}" value="${escapeHtml(item.nome)}"></label>
+    <label>Categoria (aparece acima do nome e nos filtros)<input type="text" id="tx-categoria" maxlength="40" required style="${campo}" value="${escapeHtml(item.categoria)}"></label>
+    <label>Local<input type="text" id="tx-local" maxlength="120" style="${campo}" value="${escapeHtml(item.local)}"></label>
+    <label>Descrição<textarea id="tx-descricao" maxlength="1200" rows="6" required style="${campo};resize:vertical">${escapeHtml(item.descricao)}</textarea></label>
+    <label>Contato (telefone com DDD, link https:// ou e-mail)<input type="text" id="tx-contato" maxlength="200" style="${campo}" value="${escapeHtml(String(item.contato || '').replace(/^tel:/i, ''))}"></label>
+    <label>Fonte da informação (opcional)<input type="text" id="tx-fonte" maxlength="200" style="${campo}" value="${escapeHtml(item.fonte || '')}"></label>
+    <label class="check"><input type="checkbox" id="tx-verificado" ${item.verificado ? 'checked' : ''}> Informação confirmada (desmarcado, o card mostra o selo "em confirmação")</label>
+    <p class="dlg-erro" id="tx-erro" role="alert"></p>
+    <div class="dlg-acoes">
+      <button type="submit" class="botao botao-primario" id="tx-salvar">Salvar</button>
+      ${textosRemotos[id] ? '<button type="button" class="botao botao-secundario" id="tx-original">Voltar ao texto original</button>' : ''}
+      <button type="button" class="link-botao" id="tx-cancelar">Cancelar</button>
+    </div></form>`;
+  dlg.showModal();
+
+  const erro = (t) => { $('tx-erro').textContent = t; };
+  $('tx-cancelar').onclick = () => dlg.close();
+
+  if ($('tx-original')) {
+    $('tx-original').onclick = async () => {
+      if (!confirm('Voltar este card ao texto original do código?')) return;
+      try {
+        await removerTextoItem(id);
+        const mapa = { ...textosRemotos };
+        delete mapa[id];
+        aplicarTextosRemotos(mapa);
+        dlg.close();
+      } catch (err) { erro('Não foi possível restaurar agora.'); }
+    };
+  }
+
+  $('f-texto').onsubmit = async (e) => {
+    e.preventDefault();
+    erro('');
+    const contato = normalizarContato($('tx-contato').value);
+    if (contato === null) { erro('Contato inválido. Use telefone com DDD, um link começando com https:// ou um e-mail.'); return; }
+    const dados = {
+      nome: $('tx-nome').value.trim(),
+      categoria: $('tx-categoria').value.trim(),
+      local: $('tx-local').value.trim(),
+      descricao: $('tx-descricao').value.trim(),
+      contato,
+      verificado: $('tx-verificado').checked,
+      fonte: $('tx-fonte').value.trim(),
+    };
+    if (!dados.nome || !dados.categoria || !dados.descricao) { erro('Preencha nome, categoria e descrição.'); return; }
+    $('tx-salvar').disabled = true;
+    try {
+      await salvarTextoItem(id, dados);
+      aplicarTextosRemotos({ ...textosRemotos, [id]: dados });
+      dlg.close();
+    } catch (err) {
+      erro(err && err.code === 'permission-denied'
+        ? 'Sem permissão para salvar. Confirme que as regras novas foram publicadas e que você está logado como administrador.'
+        : 'Não foi possível salvar agora. Tente de novo.');
+      $('tx-salvar').disabled = false;
+    }
+  };
+}
+
+document.addEventListener('click', (e) => {
+  const botao = e.target.closest('.btn-editar[data-acao="texto"]');
+  if (botao && MODO_EDICAO) abrirEdicaoTexto(botao.dataset.id);
+}, true);
